@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { C, MIN_TAP, PAD } from '../lib/theme';
@@ -28,7 +28,7 @@ export default function Feedback() {
         <View style={{ flexDirection: 'row', marginBottom: 20 }}>
           {[1, 2, 3, 4, 5].map((n) => (
             <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n} of 5`} onPress={() => setRating(n)} style={{ width: MIN_TAP + 8, height: MIN_TAP + 8, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name={n <= rating ? 'star' : 'star-outline'} size={32} color={n <= rating ? C.yellow : C.muted} />
+              <Ionicons name={n <= rating ? 'star' : 'star-outline'} size={32} color={n <= rating ? C.star : C.muted} />
             </Pressable>
           ))}
         </View>

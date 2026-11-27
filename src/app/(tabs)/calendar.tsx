@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../lib/Text';
 import { C, CARD, PAD, PRESSED, R, SERIF, SP, TYPE } from '../../lib/theme';
 import { useStore } from '../../lib/store';
 import { Empty, FadeIn, Gate, IconButton, LinkButton, PageTitle, Screen, Segmented } from '../../lib/ui';

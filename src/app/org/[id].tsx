@@ -1,20 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../lib/Text';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { C, CARD, ICON, MIN_TAP, PRESSED, R, SERIF, SP, TYPE } from '../../lib/theme';
+import { C, CARD, PRESSED, SP } from '../../lib/theme';
 import { postTime, useStore } from '../../lib/store';
-import { Button, Empty, FadeIn, IconButton, LinkButton, Monogram, Screen, Segmented } from '../../lib/ui';
+import { Button, Empty, FadeIn, IconButton, LinkButton, Screen, Segmented } from '../../lib/ui';
+import { GroupHeader } from '../../lib/GroupHeader';
 import { AnnouncementRow, EventRow } from '../../lib/cards';
 import { openAnnouncement, openEvent } from '../../lib/nav';
-import { router } from 'expo-router';
-import { todayStr } from '../../lib/date';
+import { isOver } from '../../lib/date';
 
 const TABS = ['Posts', 'Events', 'About'] as const;
 
 export default function OrgProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { orgs, feed, liveEvents, follows, toggleFollow, markSeen } = useStore();
+  const { orgs, feed, liveEvents, follows, toggleFollow, markSeen, admin, officer } = useStore();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Posts');
   const [past, setPast] = useState(false);
   const org = orgs.find((o) => o.id === id);
@@ -24,30 +25,28 @@ export default function OrgProfile() {
   if (!org) return <Screen><IconButton name="chevron-back" label="Back" onPress={() => router.back()} /><Empty text="This group is no longer available." /></Screen>;
 
   const following = follows.includes(org.id);
+  // The group's own officers and school admins can change its picture and banner from here.
+  const canEdit = !!admin || officer?.orgId === org.id;
   const posts = feed.filter((a) => a.orgId === org.id).sort((a, b) => Number(b.pinned) - Number(a.pinned) || postTime(b).localeCompare(postTime(a)));
   const mine = liveEvents.filter((e) => e.orgId === org.id);
-  const evs = mine.filter((e) => past || e.date >= todayStr());
-  const nextId = mine.find((e) => e.date >= todayStr() && e.tag !== 'cancelled')?.id;
+  const evs = mine.filter((e) => past || !isOver(e));
+  // NEXT goes to the first event that's still ahead and going ahead as planned (not cancelled or postponed).
+  const nextId = mine.find((e) => !isOver(e) && e.tag === 'none')?.id;
 
   return (
     <Screen edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: 40 }}>
-      <View style={s.head}>
-        <View pointerEvents="none" style={s.ring} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={({ pressed }) => [s.back, pressed && PRESSED]}>
-          <Ionicons name="chevron-back" size={ICON.lg} color={C.navy} />
-        </Pressable>
-        <View style={{ alignItems: 'center', gap: SP.sm, paddingBottom: SP.xxl }}>
-          <Monogram org={org} size={64} inverted />
-          <Text style={s.name}>{org.name}</Text>
-          <Text style={s.full}>{org.fullName}</Text>
+      <GroupHeader
+        org={org}
+        onEdit={canEdit ? () => router.push({ pathname: '/group-look', params: { id: org.id } }) : undefined}
+        action={
           <Button
             title={following ? 'Following' : 'Follow'} variant={following ? 'ghost' : 'yellow'} icon={following ? 'checkmark' : 'add'}
             onPress={() => toggleFollow(org.id)} style={{ marginTop: 6, paddingHorizontal: 28, backgroundColor: following ? '#fff' : C.yellow }}
           />
-        </View>
-      </View>
-        <View style={s.tabs}><Segmented options={TABS} value={tab} onChange={setTab} /></View>
+        }
+      />
+        <View style={s.tabs}><Segmented plain options={TABS} value={tab} onChange={setTab} /></View>
         <View style={{ height: 16 }} />
         {tab === 'Posts' && (posts.length === 0 ? <Empty text="Nothing posted yet." /> : posts.map((a, i) => (
           <FadeIn key={a.id} index={i}><AnnouncementRow a={a} org={org} onPress={() => openAnnouncement(a.id)} /></FadeIn>
@@ -81,12 +80,7 @@ export default function OrgProfile() {
 }
 
 const s = StyleSheet.create({
-  head: { backgroundColor: C.soft, borderRadius: R.xl, padding: SP.md, overflow: 'hidden', marginBottom: SP.lg, borderWidth: 1, borderColor: C.border },
-  ring: { position: 'absolute', top: -60, right: -50, width: 180, height: 180, borderRadius: 90, borderWidth: 26, borderColor: 'rgba(24,37,67,0.05)' },
-  back: { width: MIN_TAP, height: MIN_TAP, borderRadius: MIN_TAP / 2, backgroundColor: 'rgba(24,37,67,0.08)', alignItems: 'center', justifyContent: 'center' },
   tabs: { ...CARD, padding: SP.xs },
-  name: { color: C.navy, fontSize: TYPE.h2, fontWeight: '700', fontFamily: SERIF, letterSpacing: -0.3 },
-  full: { color: C.muted, textAlign: 'center' },
   about: { ...CARD, padding: SP.lg, gap: SP.md },
   kv: { flexDirection: 'row', gap: SP.md, alignItems: 'center', justifyContent: 'flex-start' },
   k: { width: 90, color: C.muted, fontWeight: '700' },

@@ -1,11 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Admin, Announcement, Data, EventItem, Officer, Org } from './types';
+import { Admin, Announcement, Data, EventItem, GroupImageKind, Officer, Org } from './types';
 import { OfflineError, repo, Session } from './repo';
 import { onNotificationTap, registerForPush, sendPush } from './push';
 import { openAnnouncement } from './nav';
-import { cmpEvent, todayStr } from './date';
+import { cmpEvent, isOver } from './date';
+import { keepGroupImage, pruneGroupImages } from './groupImages';
 
 const K = { cache: 'ss:cache', follows: 'ss:follows', seen: 'ss:seen', notif: 'ss:notif', session: 'ss:session', admin: 'ss:admin' };
 const save = (k: string, v: unknown) => AsyncStorage.setItem(k, JSON.stringify(v)).catch(() => {});
@@ -26,7 +27,7 @@ type Store = {
   events: EventItem[];
   feed: Announcement[]; // live, newest first
   liveEvents: EventItem[]; // published, by date
-  upcoming: EventItem[]; // published, today onward
+  upcoming: EventItem[]; // published, not over yet (today's events drop off once they end)
   orgById: (id: string) => Org;
   officer: Officer | null;
   admin: Admin | null;
@@ -44,6 +45,8 @@ type Store = {
   deleteEvent: (id: string) => Promise<boolean>;
   saveOrg: (o: Org, okMsg?: string) => Promise<boolean>;
   deleteOrg: (id: string) => Promise<boolean>;
+  /** Sets (base64 image) or removes (null) a group's picture or banner. Officers of that group or admins. */
+  setGroupImage: (orgId: string, kind: GroupImageKind, base64: string | null) => Promise<boolean>;
   toast: string | null;
   showToast: (m: string) => void;
 };
@@ -62,14 +65,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushToken = useRef<string | null>(null); // null in Expo Go, on emulators, or if denied
+  const lastLoad = useRef(0);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setState((s) => (s.data ? s : { ...s, status: 'loading' }));
     try {
       const data = await repo.fetchAll();
       const at = Date.now();
+      lastLoad.current = at;
       setState({ status: 'ready', data, at, cached: false });
       save(K.cache, { data, at });
+      pruneGroupImages(data.orgs); // only after a real load, so offline starts keep every saved image
     } catch (e) {
       const raw = await AsyncStorage.getItem(K.cache).catch(() => null);
       if (raw) {
@@ -134,10 +140,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  // Coming back to the app reloads, so posts that went live while it was in the background show up.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active' && Date.now() - lastLoad.current > 60_000) load(true);
+    });
+    return () => sub.remove();
+  }, [load]);
+
   const data = state.data;
-  const orgs = data?.orgs ?? [];
-  const announcements = data?.announcements ?? [];
-  const events = data?.events ?? [];
+  const orgs = useMemo(() => data?.orgs ?? [], [data]);
+  const announcements = useMemo(() => data?.announcements ?? [], [data]);
+  const events = useMemo(() => data?.events ?? [], [data]);
 
   const feed = useMemo(
     () => announcements.filter(isLive).sort((a, b) => postTime(b).localeCompare(postTime(a))),
@@ -145,7 +159,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [data],
   );
   const liveEvents = useMemo(() => events.filter((e) => e.status === 'published').sort(cmpEvent), [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const upcoming = useMemo(() => liveEvents.filter((e) => e.date >= todayStr()), [liveEvents]);
+  // Recomputed on every reload, including when the app comes back to the foreground.
+  const upcoming = useMemo(() => liveEvents.filter((e) => !isOver(e)), [liveEvents]);
 
   const orgById = useCallback((id: string) => orgs.find((o) => o.id === id) ?? UNKNOWN, [orgs]);
 
@@ -237,6 +252,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [orgById],
   );
 
+  // Reload when the next scheduled post goes live while the app is open, so it moves into the feed on
+  // time. Only staff can see future scheduled posts, so for guests there is nothing to wait for.
+  useEffect(() => {
+    const now = Date.now();
+    const next = announcements
+      .filter((a) => a.status === 'scheduled' && a.publishAt)
+      .map((a) => new Date(a.publishAt!).getTime())
+      .filter((t) => t > now)
+      .sort((x, y) => x - y)[0];
+    if (!next) return;
+    // +2.5 min covers the server-clock slack in repo.fetchAll. Capped so a far-off post doesn't hold a huge timer.
+    const t = setTimeout(() => load(true), Math.min(next - now + 150_000, 6 * 3_600_000));
+    return () => clearTimeout(t);
+  }, [announcements, load]);
+
+  // There is no server to send a scheduled post's notification at its go-live time. Instead, the first
+  // staff phone (of that group, or an admin) to load the data after the time passes sends it, once.
+  const sending = useRef(new Set<string>());
+  useEffect(() => {
+    if (!officer && !admin) return;
+    const due = announcements.filter(
+      (a) => a.status === 'scheduled' && isLive(a) && !a.notified && !sending.current.has(a.id)
+        // Skip anything that went live over a day ago: too late to be news (and covers posts from before this flag existed).
+        && Date.now() - new Date(a.publishAt!).getTime() < 86_400_000
+        && (admin || a.orgId === officer?.orgId),
+    );
+    due.forEach(async (a) => {
+      sending.current.add(a.id);
+      try {
+        await repo.markNotified(a.id);
+      } catch {
+        return; // not flagged, so don't send (avoids repeat pushes); retried next app start
+      }
+      notifyFollowers(a);
+    });
+  }, [announcements, officer, admin, notifyFollowers]);
+
   const run = useCallback(
     async (fn: () => Promise<unknown>, okMsg?: string) => {
       try {
@@ -262,8 +314,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     saveAnnouncement: async (a, m) => {
       const before = announcements.find((x) => x.id === a.id);
       const ok = await run(() => repo.saveAnnouncement(a), m);
-      // Notify only the first time a post actually goes live, never on a later edit.
-      if (ok && a.status === 'published' && before?.status !== 'published') notifyFollowers(a);
+      // Notify only the first time a post actually goes live, never on a later edit
+      // (a scheduled post that already went live was announced by the catch-up above).
+      if (ok && a.status === 'published' && !(before && isLive(before))) notifyFollowers(a);
       return ok;
     },
     deleteAnnouncement: (id) => run(() => repo.deleteAnnouncement(id), 'Deleted.'),
@@ -279,6 +332,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteEvent: (id) => run(() => repo.deleteEvent(id), 'Deleted.'),
     saveOrg: (o, m) => run(() => repo.saveOrg(o, orgs.map((x) => x.id)), m),
     deleteOrg: (id) => run(() => repo.deleteOrg(id, orgs.map((x) => x.id)), 'Group removed.'),
+    setGroupImage: (orgId, kind, base64) => {
+      const what = kind === 'pfp' ? 'Picture' : 'Banner';
+      return run(async () => {
+        if (!base64) return repo.removeGroupImage(orgId, kind);
+        const v = await repo.setGroupImage(orgId, kind, base64);
+        // Keep it on this phone straight away, so it shows without downloading it back.
+        await keepGroupImage(orgId, kind, v, base64).catch(() => {});
+      }, base64 ? `${what} updated.` : `${what} removed.`);
+    },
     toast, showToast,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

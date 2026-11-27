@@ -1,10 +1,31 @@
 import React from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../lib/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { C, CARD, ICON, PAD, PRESSED, SERIF, SP, TYPE } from '../../lib/theme';
 import { useStore } from '../../lib/store';
 import { Empty, IconButton, Monogram, Screen, TopBar } from '../../lib/ui';
+import { orgSurface, useOrgTone } from '../../lib/orgTone';
+import { Org } from '../../lib/types';
+
+function GroupRow({ org }: { org: Org }) {
+  const tone = useOrgTone(org);
+  return (
+    <Pressable
+      accessibilityRole="button" accessibilityLabel={`Edit or remove ${org.name}`}
+      onPress={() => router.push({ pathname: '/admin/group-edit', params: { id: org.id } })}
+      style={({ pressed }) => [s.row, orgSurface(tone), pressed && PRESSED]}
+    >
+      <Monogram org={org} size={44} />
+      <View style={{ flex: 1 }}>
+        <Text style={s.name}>{org.name}</Text>
+        <Text style={s.full} numberOfLines={1}>{org.fullName || org.id}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={ICON.md} color={C.muted} />
+    </Pressable>
+  );
+}
 
 /** Admin: every group, with a way to add one, edit its details or remove it. */
 export default function AdminGroups() {
@@ -21,20 +42,7 @@ export default function AdminGroups() {
         contentContainerStyle={{ padding: PAD, paddingTop: SP.sm, paddingBottom: 32 }}
         ListHeaderComponent={<Text style={s.hint}>Students see these on the Groups tab. Tap a group to edit or remove it.</Text>}
         ListEmptyComponent={<Empty icon="people-outline" text="No groups yet." actionLabel="Add a group" onAction={add} />}
-        renderItem={({ item }) => (
-          <Pressable
-            accessibilityRole="button" accessibilityLabel={`Edit or remove ${item.name}`}
-            onPress={() => router.push({ pathname: '/admin/group-edit', params: { id: item.id } })}
-            style={({ pressed }) => [s.row, pressed && PRESSED]}
-          >
-            <Monogram org={item} size={44} />
-            <View style={{ flex: 1 }}>
-              <Text style={s.name}>{item.name}</Text>
-              <Text style={s.full} numberOfLines={1}>{item.fullName || item.id}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={ICON.md} color={C.muted} />
-          </Pressable>
-        )}
+        renderItem={({ item }) => <GroupRow org={item} />}
       />
     </Screen>
   );

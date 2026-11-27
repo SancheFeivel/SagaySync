@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { C, MIN_TAP, PRESSED_ROW, R, SP, TYPE } from './theme';
 
 export type MenuItem = { label: string; onPress: () => void; danger?: boolean };

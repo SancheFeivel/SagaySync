@@ -41,7 +41,15 @@ export const fmtHeaderDate = () => {
   const d = new Date();
   return `${DOW_FULL[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
 };
-export const fmtRange = (start: string, end?: string) => (end ? `${fmtTime(start)} – ${fmtTime(end)}` : fmtTime(start));
+/**
+ * Whether an event is over: an earlier day, or today with its end time passed (its start time
+ * when it has no end). Used so "Coming up" and NEXT never point at something that already happened.
+ */
+export const isOver = (e: { date: string; start: string; end?: string }) => {
+  const today = todayStr();
+  return e.date < today || (e.date === today && (e.end || e.start) <= toTimeStr(new Date()));
+};
+export const fmtRange =(start: string, end?: string) => (end ? `${fmtTime(start)} – ${fmtTime(end)}` : fmtTime(start));
 
 /** Cells for a month grid (null = blank). Length is a multiple of 7. */
 export function monthCells(y: number, m: number): (string | null)[] {

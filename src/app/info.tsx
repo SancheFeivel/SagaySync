@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView } from 'react-native';
+import { Text } from '../lib/Text';
 import { useLocalSearchParams } from 'expo-router';
 import { C, PAD, SERIF } from '../lib/theme';
 import { Card, PageTitle, Screen, TopBar } from '../lib/ui';

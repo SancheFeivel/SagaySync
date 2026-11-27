@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../lib/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { C, FIELD, PAD, PRESSED } from '../lib/theme';
-import { useStore } from '../lib/store';
+import { isLive, useStore } from '../lib/store';
 import { Button, Input, Label, Pill, Screen, Segmented, SwitchRow, TopBar } from '../lib/ui';
 import { DateTimeField } from '../lib/DateTimeField';
 import { MenuSheet } from '../lib/MenuSheet';
@@ -17,7 +18,9 @@ export default function NewAnnouncement() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { officer, admin, orgs, orgById, announcements, events, saveAnnouncement } = useStore();
   const existing = id ? announcements.find((a) => a.id === id) : undefined;
-  const canSchedule = !existing || existing.status !== 'published';
+  // A scheduled post whose time has passed is already in the feed, so it edits like a published one.
+  const alreadyLive = !!existing && isLive(existing);
+  const canSchedule = !alreadyLive;
 
   // Officers always post for their own group. Admins choose any group; an existing post keeps its group.
   const [orgId, setOrgId] = useState<string | undefined>(existing?.orgId ?? officer?.orgId);
@@ -28,13 +31,17 @@ export default function NewAnnouncement() {
   const [category, setCategory] = useState<Category>(existing?.category ?? 'Announcement');
   const [eventId, setEventId] = useState<string | undefined>(existing?.eventId);
   const [pinned, setPinned] = useState(existing?.pinned ?? false);
-  const [mode, setMode] = useState<'Now' | 'Later'>(existing?.status === 'scheduled' ? 'Later' : 'Now');
+  const [mode, setMode] = useState<'Now' | 'Later'>(existing?.status === 'scheduled' && !alreadyLive ? 'Later' : 'Now');
   const [when, setWhen] = useState<Date | null>(existing?.publishAt ? new Date(existing.publishAt) : null);
   const [pickEvent, setPickEvent] = useState(false);
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const savingRef = useRef(false);
+  // Fixed when the form opens, so saving twice rewrites the same post instead of making a second one.
+  const [newId] = useState(() => `a_${Date.now()}`);
 
   const snap = () => JSON.stringify([orgId, title, body, category, eventId, pinned, mode, when?.toISOString()]);
-  const initial = useRef(snap()).current;
+  const [initial] = useState(snap); // form contents when it opened
   const dirty = snap() !== initial;
 
   const myEvents = events.filter((e) => e.orgId === orgId && e.status === 'published');
@@ -50,19 +57,32 @@ export default function NewAnnouncement() {
     }
     const status = asDraft ? 'draft' : mode === 'Later' ? 'scheduled' : 'published';
     const a: Announcement = {
-      id: existing?.id ?? `a_${Date.now()}`,
+      id: existing?.id ?? newId,
       orgId,
       title: title.trim(), body: body.trim(), category, eventId, pinned,
       status,
-      createdAt: existing?.status === 'published' && status === 'published' ? existing.createdAt : new Date().toISOString(),
+      // Editing a live post keeps its place in the feed (a scheduled one keeps its go-live time).
+      createdAt: alreadyLive && status === 'published' ? (existing!.publishAt ?? existing!.createdAt) : new Date().toISOString(),
       publishAt: status === 'scheduled' ? when!.toISOString() : undefined,
     };
     return saveAnnouncement(a, asDraft ? 'Draft saved.' : status === 'scheduled' ? 'Post scheduled.' : 'Announcement posted.');
   };
 
-  const allow = useUnsavedGuard(dirty, () => persist(true), !existing || existing.status === 'draft');
+  const allowRef = useUnsavedGuard(dirty, () => persist(true), !existing || existing.status === 'draft');
+  // One save per tap: a second tap while saving is ignored, so a post can't go out twice
+  // (and a second router.back() can't pop past the home screen).
   const finish = async (asDraft: boolean) => {
-    if (await persist(asDraft)) { allow.current = true; router.back(); }
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setBusy(true);
+    if (await persist(asDraft)) {
+      allowRef.current = true;
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
+      return;
+    }
+    savingRef.current = false;
+    setBusy(false);
   };
   const draftable = !!orgId && (title.trim() !== '' || body.trim() !== '');
 
@@ -111,8 +131,8 @@ export default function NewAnnouncement() {
           ) : null}
 
           <View style={{ gap: 12, marginTop: 24 }}>
-            <Button title={mode === 'Later' ? 'Schedule' : 'Post'} disabled={!ready} onPress={() => finish(false)} />
-            {!existing || existing.status === 'draft' ? <Button title="Save draft" variant="ghost" disabled={!draftable} onPress={() => finish(true)} /> : null}
+            <Button title={busy ? 'Saving…' : mode === 'Later' ? 'Schedule' : 'Post'} disabled={!ready || busy} onPress={() => finish(false)} />
+            {!existing || existing.status === 'draft' ? <Button title="Save draft" variant="ghost" disabled={!draftable || busy} onPress={() => finish(true)} /> : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

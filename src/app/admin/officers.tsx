@@ -1,13 +1,39 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Text } from '../../lib/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { C, CARD, ICON, MIN_TAP, PAD, PRESSED, R, SP, TYPE } from '../../lib/theme';
 import { useStore } from '../../lib/store';
-import { Empty, IconButton, Screen, Skeleton, Tag, TopBar } from '../../lib/ui';
+import { Empty, IconButton, Monogram, Screen, Skeleton, Tag, TopBar } from '../../lib/ui';
 import { MenuItem, MenuSheet } from '../../lib/MenuSheet';
 import { OfflineError, repo } from '../../lib/repo';
-import { OfficerRecord } from '../../lib/types';
+import { OfficerRecord, Org } from '../../lib/types';
+import { orgSurface, useOrgTone } from '../../lib/orgTone';
+
+/** One officer: email, and their group's small picture and name. Tinted with the group's color. */
+function OfficerRow({ o, group, onPress }: { o: OfficerRecord; group?: Org; onPress: () => void }) {
+  const tone = useOrgTone(group);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${o.email}, ${group ? group.name : 'no group'}${o.active ? '' : ', switched off'}`}
+      onPress={onPress}
+      style={({ pressed }) => [s.row, o.active && orgSurface(tone), pressed && PRESSED]}
+    >
+      <Ionicons name="person-circle-outline" size={ICON.lg} color={o.active ? tone.ink : C.muted} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[s.email, !o.active && { color: C.muted }]} numberOfLines={1}>{o.email || o.uid}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SP.sm }}>
+          {group ? <Monogram org={group} size={18} /> : null}
+          <Text style={[s.group, { flexShrink: 1 }]} numberOfLines={1}>{group ? group.name : `Group “${o.orgId}” not found`}</Text>
+        </View>
+      </View>
+      {!o.active ? <Tag label="OFF" tone="gray" /> : !group ? <Tag label="FIX GROUP" tone="red" /> : null}
+      <Ionicons name="ellipsis-horizontal" size={ICON.md} color={C.muted} />
+    </Pressable>
+  );
+}
 
 /** Admin: every officer login, which group it posts for, and whether it is switched on. */
 export default function AdminOfficers() {
@@ -93,25 +119,7 @@ export default function AdminOfficers() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={C.navy} />}
           ListHeaderComponent={<Text style={s.hint}>Each officer posts for one group. Tap an officer to move them, switch off their access, or remove them.</Text>}
           ListEmptyComponent={<Empty icon="key-outline" text="No officers yet." actionLabel="Add an officer" onAction={add} />}
-          renderItem={({ item }) => {
-            const group = orgs.find((g) => g.id === item.orgId);
-            return (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${item.email}, ${group ? group.name : 'no group'}${item.active ? '' : ', switched off'}`}
-                onPress={() => setMenu(item)}
-                style={({ pressed }) => [s.row, pressed && PRESSED]}
-              >
-                <Ionicons name="person-circle-outline" size={ICON.lg} color={item.active ? C.navy2 : C.muted} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[s.email, !item.active && { color: C.muted }]} numberOfLines={1}>{item.email || item.uid}</Text>
-                  <Text style={s.group}>{group ? group.name : `Group “${item.orgId}” not found`}</Text>
-                </View>
-                {!item.active ? <Tag label="OFF" tone="gray" /> : !group ? <Tag label="FIX GROUP" tone="red" /> : null}
-                <Ionicons name="ellipsis-horizontal" size={ICON.md} color={C.muted} />
-              </Pressable>
-            );
-          }}
+          renderItem={({ item }) => <OfficerRow o={item} group={orgs.find((g) => g.id === item.orgId)} onPress={() => setMenu(item)} />}
         />
       )}
       <MenuSheet visible={!!menu} onClose={() => setMenu(null)} title={menu?.email} items={menu ? menuItems(menu) : []} />

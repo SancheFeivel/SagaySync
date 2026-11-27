@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 // Palette taken from the SagaySync web app (sagay-sync-hub.base44.app) design tokens.
 export const C = {
   navy: '#182543',
@@ -10,8 +8,14 @@ export const C = {
   text: '#11192C',
   muted: '#61697E',
   border: '#E1E5EE',
+  // Outline for text fields, date fields and switches when off: 3:1 or more on white and on the page.
+  fieldBorder: '#7D879B',
+  // Filled rating stars: amber itself is only 2.09:1 on white.
+  star: '#C27A00',
   soft: '#E9EDF6',
   danger: '#D92D20',
+  // Red text on the red tint (tags, cancelled banner): #D92D20 there is only 4.01:1.
+  dangerText: '#B42318',
   dangerSoft: '#FEE4E2',
   warnSoft: '#FEF1D6',
   ok: '#12B76A',
@@ -33,6 +37,9 @@ export const TYPE = { caption: 12, small: 14, body: 16, title: 18, h3: 22, h2: 2
 
 /** Icon sizes: inline, rows and fields, navigation. Illustrations and the FAB glyph are exceptions. */
 export const ICON = { sm: 16, md: 20, lg: 24 } as const;
+
+/** Group picture beside the group's name on Home (pinned card and feed rows), so both are the same size. */
+export const PFP = 40;
 
 /** Soft lift so white cards stand off the page background. */
 export const SHADOW = {
@@ -66,11 +73,14 @@ export const CONTENT_MAX = 640;
 /** Side padding every screen uses, so content lines up from tab to tab. */
 export const PAD = SP.xl;
 
+/** Space between a screen's sections (on Home: pinned, Coming up, the feed). A section's label sits SP.md above its own content. */
+export const SECTION = SP.xxxl;
+
 /** Shared look for text inputs and tappable fields (date pickers, search box, pickers). */
 export const FIELD = {
   minHeight: 48,
   borderWidth: 1,
-  borderColor: C.border,
+  borderColor: C.fieldBorder,
   borderRadius: R.md,
   backgroundColor: '#fff',
 };
@@ -78,8 +88,23 @@ export const FIELD = {
 /** Label above a form field or option group. */
 export const LABEL = { fontWeight: '700' as const, color: C.text, marginBottom: SP.sm };
 
-// The web app uses Fraunces for headings. Until that font is installed, fall back to the system serif.
-export const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, serif' }) as string;
+/**
+ * Font files, loaded once in app/_layout.tsx. Each weight is its own family, so don't pair these
+ * with fontWeight yourself: the Text in lib/Text.tsx picks the right file from fontWeight.
+ */
+export const FONT = {
+  serif600: 'Fraunces_600SemiBold',
+  serif700: 'Fraunces_700Bold',
+  sans400: 'AtkinsonHyperlegibleNext_400Regular',
+  sans600: 'AtkinsonHyperlegibleNext_600SemiBold',
+  sans700: 'AtkinsonHyperlegibleNext_700Bold',
+  sans800: 'AtkinsonHyperlegibleNext_800ExtraBold',
+} as const;
+
+/** Headings: Fraunces. Set fontFamily: SERIF on a heading; body text needs nothing (Atkinson Hyperlegible Next). */
+export const SERIF = FONT.serif700;
+/** Body text. Only needed where lib/Text.tsx isn't in play, like TextInput and the tab bar labels. */
+export const SANS = FONT.sans400;
 
 /** Small tracked uppercase label used above sections ("ANNOUNCEMENTS", "UPCOMING EVENTS"). */
 export const EYEBROW = {

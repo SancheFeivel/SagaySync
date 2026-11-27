@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../lib/Text';
 import { router } from 'expo-router';
 import { C, MIN_TAP, PAD, SP } from '../lib/theme';
 import { useStore } from '../lib/store';

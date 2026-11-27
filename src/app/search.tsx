@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Text } from '../lib/Text';
 import { Ionicons } from '@expo/vector-icons';
-import { C, FIELD, ICON, PAD, PRESSED, SERIF } from '../lib/theme';
+import { C, FIELD, ICON, PAD, PRESSED, SANS, SERIF } from '../lib/theme';
 import { useStore } from '../lib/store';
 import { Empty, IconButton, Monogram, Screen, SectionTitle } from '../lib/ui';
 import { AnnouncementRow, EventRow } from '../lib/cards';
@@ -27,7 +28,7 @@ export default function Search() {
         <IconButton name="chevron-back" label="Back" onPress={() => router.back()} />
         <View style={{ ...FIELD, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 }}>
           <Ionicons name="search" size={ICON.md} color={C.muted} />
-          <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Search posts, events, groups" placeholderTextColor={C.muted} style={{ flex: 1, fontSize: 16, color: C.text }} returnKeyType="search" />
+          <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Search posts, events, groups" placeholderTextColor={C.muted} style={{ flex: 1, fontSize: 16, color: C.text, fontFamily: SANS }} returnKeyType="search" />
           {q ? <Pressable accessibilityLabel="Clear" onPress={() => setQ('')} hitSlop={12}><Ionicons name="close-circle" size={ICON.md} color={C.muted} /></Pressable> : null}
         </View>
       </View>

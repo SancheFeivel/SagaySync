@@ -1,10 +1,12 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../Text';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { C, CARD, ICON, MIN_TAP, PRESSED, R, SERIF, SP, TYPE } from '../theme';
+import { C, CARD, ICON, MIN_TAP, PAD, PRESSED, R, SECTION, SERIF, SP, TYPE } from '../theme';
 import { isLive, useStore } from '../store';
 import { Eyebrow, Empty, FadeIn, Gate, Pill, Screen, Tag } from '../ui';
+import { EventTagView, ManageRow } from '../cards';
 import { MenuSheet, MenuItem } from '../MenuSheet';
 import { openAnnouncement, openEvent } from '../nav';
 import { Announcement, EventItem } from '../types';
@@ -109,10 +111,10 @@ export default function AdminHome() {
         <Tile icon="key-outline" label="Active officers" value={officerCount == null ? '–' : String(officerCount)} onPress={() => router.push('/admin/officers')} />
       </View>
       <Eyebrow>All posts</Eyebrow>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.pillRow} contentContainerStyle={{ paddingHorizontal: 20 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[s.pillRow, { marginTop: SP.md }]} contentContainerStyle={{ paddingHorizontal: PAD }}>
         {FILTERS.map((f) => <Pill key={f} label={f} active={f === filter} onPress={() => setFilter(f)} />)}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[s.pillRow, { marginTop: 0 }]} contentContainerStyle={{ paddingHorizontal: 20 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[s.pillRow, { marginTop: SP.sm, marginBottom: SP.md }]} contentContainerStyle={{ paddingHorizontal: PAD }}>
         <Pill label="All groups" active={group === ALL_GROUPS} onPress={() => setGroup(ALL_GROUPS)} />
         {orgs.map((o) => <Pill key={o.id} label={o.name} active={o.id === group} onPress={() => setGroup(o.id)} />)}
       </ScrollView>
@@ -140,27 +142,21 @@ export default function AdminHome() {
             const { st, note } = statusOf(item);
             const title = item.kind === 'announcement' ? item.a.title : item.e.title;
             const when = item.kind === 'event' ? `${fmtShort(item.e.date)} · ${fmtTime(item.e.start)}` : note;
-            const sub = [orgById(orgOf(item)).name, when].filter(Boolean).join(' · ');
+            const org = orgById(orgOf(item));
             const pinned = item.kind === 'announcement' && item.a.pinned && st !== 'Draft';
             return (
               <FadeIn index={index}>
-                <Pressable
-                  accessibilityRole="button" accessibilityLabel={`${title}, ${sub}, ${st}`} style={({ pressed }) => [s.post, pressed && PRESSED]}
+                <ManageRow
+                  org={org} kind={item.kind} title={title} meta={when} showGroup
+                  label={`${[title, org.name, when].filter(Boolean).join(', ')}, ${st}${item.kind === 'event' && item.e.tag !== 'none' ? `, ${item.e.tag}` : ''}`}
+                  tags={<>
+                    <Tag label={st.toUpperCase()} tone={st === 'Published' ? 'green' : st === 'Scheduled' ? 'yellow' : 'gray'} />
+                    {pinned ? <Tag label="PINNED" tone="yellow" /> : null}
+                    {item.kind === 'event' ? <EventTagView e={item.e} /> : null}
+                  </>}
                   onPress={() => (item.kind === 'announcement' ? openAnnouncement(item.a.id) : openEvent(item.e.id))}
-                >
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <View style={{ flexDirection: 'row', gap: SP.sm, alignItems: 'center' }}>
-                      <Ionicons name={item.kind === 'announcement' ? 'megaphone-outline' : 'calendar-outline'} size={ICON.md} color={C.navy2} />
-                      <Tag label={st.toUpperCase()} tone={st === 'Published' ? 'green' : st === 'Scheduled' ? 'yellow' : 'gray'} />
-                      {pinned ? <Tag label="PINNED" tone="yellow" /> : null}
-                    </View>
-                    <Text style={s.title}>{title}</Text>
-                    <Text style={s.sub}>{sub}</Text>
-                  </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Post options" hitSlop={4} onPress={() => setMenu(item)} style={({ pressed }) => [s.more, pressed && PRESSED]}>
-                    <Ionicons name="ellipsis-horizontal" size={ICON.lg} color={C.muted} />
-                  </Pressable>
-                </Pressable>
+                  onMore={() => setMenu(item)}
+                />
               </FadeIn>
             );
           }}
@@ -174,14 +170,11 @@ export default function AdminHome() {
 const s = StyleSheet.create({
   chip: { flexDirection: 'row', gap: SP.sm, alignItems: 'center', backgroundColor: C.soft, borderWidth: 1, borderColor: C.border, paddingHorizontal: SP.md, minHeight: 40, borderRadius: R.pill },
   chipT: { fontWeight: '600', color: C.navy },
-  tiles: { flexDirection: 'row', gap: SP.md, marginBottom: SP.xl },
+  tiles: { flexDirection: 'row', gap: SP.md, marginBottom: SECTION },
   tile: { ...CARD, flex: 1, padding: SP.lg, minHeight: MIN_TAP * 2 },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   tileValue: { fontSize: TYPE.h2, fontWeight: '700', color: C.navy, fontFamily: SERIF, marginTop: SP.sm },
   tileLabel: { color: C.muted, fontSize: TYPE.small, fontWeight: '600' },
-  pillRow: { marginVertical: 10, marginHorizontal: -20 },
-  post: { ...CARD, padding: SP.lg, marginBottom: SP.md, flexDirection: 'row', alignItems: 'center' },
-  title: { fontSize: TYPE.title, fontWeight: '700', color: C.text, fontFamily: SERIF },
-  sub: { color: C.muted, fontSize: TYPE.caption },
-  more: { width: MIN_TAP, height: MIN_TAP, alignItems: 'center', justifyContent: 'center' },
+  // Two filter rows under one label: SP.md below the label, SP.sm between the rows, SP.md above the list.
+  pillRow: { marginHorizontal: -PAD },
 });

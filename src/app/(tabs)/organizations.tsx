@@ -1,10 +1,12 @@
 import React from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../lib/Text';
 import { C, CARD, PAD, PRESSED, R, SERIF, SP, TYPE } from '../../lib/theme';
 import { useStore } from '../../lib/store';
 import { FadeIn, Gate, Monogram, PageTitle, Screen } from '../../lib/ui';
 import { openOrg } from '../../lib/nav';
 import { Org } from '../../lib/types';
+import { orgSurface, useOrgTone } from '../../lib/orgTone';
 
 // Every card is the same size: the name takes one line and the description always reserves
 // room for DESC_LINES lines, so a short (or empty) description doesn't make a card shorter.
@@ -15,6 +17,18 @@ const DESC_LINE_HEIGHT = 20;
 // half width instead of stretching across the whole row.
 const FILLER = { id: '__filler' } as const;
 type Cell = Org | typeof FILLER;
+
+function GroupCard({ org, n }: { org: Org; n: number }) {
+  const tone = useOrgTone(org);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${org.name}${n > 0 ? `, ${n} new` : ''}`} onPress={() => openOrg(org.id)} style={({ pressed }) => [s.card, orgSurface(tone), pressed && PRESSED]}>
+      {n > 0 ? <View style={s.badge}><Text style={s.badgeT}>{n} new</Text></View> : null}
+      <Monogram org={org} size={52} />
+      <Text style={s.name} numberOfLines={1}>{org.name}</Text>
+      <Text style={s.desc} numberOfLines={DESC_LINES}>{org.description}</Text>
+    </Pressable>
+  );
+}
 
 export default function OrganizationsTab() {
   const { orgs, newCount } = useStore();
@@ -28,17 +42,9 @@ export default function OrganizationsTab() {
           ListHeaderComponent={<PageTitle>Groups</PageTitle>}
           renderItem={({ item, index }) => {
             if (!('name' in item)) return <View style={{ flex: 1 }} importantForAccessibility="no-hide-descendants" />;
-            const n = newCount(item.id);
             return (
               <View style={{ flex: 1, marginBottom: 12 }}>
-                <FadeIn index={index}>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}${n > 0 ? `, ${n} new` : ''}`} onPress={() => openOrg(item.id)} style={({ pressed }) => [s.card, pressed && PRESSED]}>
-                    {n > 0 ? <View style={s.badge}><Text style={s.badgeT}>{n} new</Text></View> : null}
-                    <Monogram org={item} size={52} />
-                    <Text style={s.name} numberOfLines={1}>{item.name}</Text>
-                    <Text style={s.desc} numberOfLines={DESC_LINES}>{item.description}</Text>
-                  </Pressable>
-                </FadeIn>
+                <FadeIn index={index}><GroupCard org={item} n={newCount(item.id)} /></FadeIn>
               </View>
             );
           }}

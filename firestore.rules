@@ -46,7 +46,7 @@ service cloud.firestore {
 
     function validAnnouncement(d) {
       return d.keys().hasOnly(['id', 'orgId', 'title', 'body', 'category', 'eventId',
-                               'pinned', 'status', 'createdAt', 'publishAt'])
+                               'pinned', 'status', 'createdAt', 'publishAt', 'notified'])
         && d.title is string && d.title.size() <= 150
         && d.body is string && d.body.size() <= 5000
         && d.category in ['Announcement', 'Reminder', 'Deadline']
@@ -54,6 +54,7 @@ service cloud.firestore {
         && d.status in ['published', 'scheduled', 'draft']
         && d.createdAt is string && d.createdAt.size() <= 40
         && optString(d, 'eventId', 64)
+        && (!('notified' in d) || d.notified is bool)
         // Only scheduled posts carry publishAt, and it must be a Timestamp so the
         // read rule below can compare it to the server clock.
         && (d.status == 'scheduled' ? d.publishAt is timestamp : !('publishAt' in d));
@@ -75,15 +76,34 @@ service cloud.firestore {
         && optString(d, 'announcementId', 64);
     }
 
+    // Optional whole-number field: absent, or an int.
+    function optInt(d, k) {
+      return !(k in d) || d[k] is int;
+    }
+
     function validOrg(d) {
-      return d.keys().hasOnly(['name', 'fullName', 'description', 'adviser', 'president', 'office', 'facebook'])
+      return d.keys().hasOnly(['name', 'fullName', 'description', 'adviser', 'president', 'office', 'facebook',
+                               'pfpV', 'bannerV'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 40
         && d.fullName is string && d.fullName.size() <= 120
         && d.description is string && d.description.size() <= 1000
         && d.adviser is string && d.adviser.size() <= 100
         && d.president is string && d.president.size() <= 100
         && d.office is string && d.office.size() <= 100
-        && d.facebook is string && d.facebook.size() <= 300;
+        && d.facebook is string && d.facebook.size() <= 300
+        // Version stamps of the group's picture and banner (see orgs/{id}/images below).
+        && optInt(d, 'pfpV') && optInt(d, 'bannerV');
+    }
+
+    // A group picture or banner: image bytes (PNG or JPEG) plus the version stamp. Size caps leave
+    // headroom over what the app saves (about 100 KB and 300 KB), and keep every doc far below
+    // Firestore's 1 MiB limit.
+    function validGroupImage(kind, d) {
+      return d.keys().hasOnly(['image', 'v'])
+        && d.image is bytes
+        && d.image.size() > 0
+        && d.image.size() <= (kind == 'pfp' ? 150000 : 400000)
+        && d.v is int;
     }
 
     // The group must really exist, so an officer can never be tied to a mistyped org id.
@@ -102,8 +122,24 @@ service cloud.firestore {
     // records in the same batch, so nothing is left pointing at a group that is gone.
     match /orgs/{id} {
       allow read: if true;
-      allow create, update: if isAdmin() && id.matches('[a-z0-9-]{2,32}') && validOrg(request.resource.data);
+      allow create: if isAdmin() && id.matches('[a-z0-9-]{2,32}') && validOrg(request.resource.data);
+      // Admins edit everything. A group's own officers may change only its picture and banner stamps.
+      allow update: if validOrg(request.resource.data) && (
+                      (isAdmin() && id.matches('[a-z0-9-]{2,32}'))
+                      || (isOfficer() && officerOrg() == id
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pfpV', 'bannerV'])));
       allow delete: if isAdmin();
+
+      // Group picture and banner. Anyone can see them; the group's officers and admins change them.
+      // The group must exist, so nothing is left behind for a group that is gone.
+      match /images/{kind} {
+        allow read: if true;
+        allow create, update: if kind in ['pfp', 'banner']
+                              && canPostFor(id)
+                              && exists(/databases/$(database)/documents/orgs/$(id))
+                              && validGroupImage(kind, request.resource.data);
+        allow delete: if kind in ['pfp', 'banner'] && canPostFor(id);
+      }
     }
 
     match /meta/groups {

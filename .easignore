@@ -1,0 +1,54 @@
+# What EAS Build uploads. When this file exists, EAS uses it INSTEAD of .gitignore.
+# Same as .gitignore, except .env is NOT ignored, so the Firebase config (EXPO_PUBLIC_*)
+# reaches the cloud build. Without it the APK opens with no Firebase connection.
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+/ios
+/android
+
+# Metro
+.metro-health-check*
+
+# debug / logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+firebase-debug.log*
+firestore-debug.log
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+*.tsbuildinfo
+
+# local-only folders
+example
+_to_delete/
+_claude_tmp/
+rules-test/
+.claude/
+.vscode/
+
+# ---------- SECRETS (never upload) ----------
+*.pem
+serviceAccountKey*.json
+firebase-adminsdk*.json
+.firebase/
+credentials.json

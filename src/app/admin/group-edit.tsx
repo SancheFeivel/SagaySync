@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../../lib/Text';
+import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { C, PAD, SP, TYPE } from '../../lib/theme';
+import { C, CARD, ICON, PAD, PRESSED, SP, TYPE } from '../../lib/theme';
 import { useStore } from '../../lib/store';
-import { Button, Empty, Input, Screen, TopBar } from '../../lib/ui';
+import { Button, Empty, Input, Monogram, Screen, TopBar } from '../../lib/ui';
 import { Org } from '../../lib/types';
 import { OfflineError, repo } from '../../lib/repo';
 
@@ -101,6 +103,23 @@ export default function GroupEdit() {
       <TopBar title={existing ? `Edit ${existing.name}` : 'New group'} icon="close" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: PAD, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+          {existing ? (
+            // Uses the live group, so a picture changed on the next screen shows here on return.
+            <Pressable
+              accessibilityRole="button" accessibilityLabel={`${existing.name} picture and banner`}
+              onPress={() => router.push({ pathname: '/group-look', params: { id: existing.id } })}
+              style={({ pressed }) => [{ ...CARD, padding: SP.lg, marginBottom: SP.xl, flexDirection: 'row', alignItems: 'center', gap: SP.md }, pressed && PRESSED]}
+            >
+              <Monogram org={orgs.find((o) => o.id === existing.id) ?? existing} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '700', color: C.text }}>Picture and banner</Text>
+                <Text style={{ color: C.muted, fontSize: TYPE.caption }}>The group’s officers can change these too.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={ICON.md} color={C.muted} />
+            </Pressable>
+          ) : (
+            <Text style={{ color: C.muted, marginBottom: SP.lg }}>You can add a picture and banner once the group is added.</Text>
+          )}
           <Input label="Short name" value={name} onChangeText={setName} maxLength={40} placeholder="e.g. SSLG" error={idErr} />
           <Text style={{ color: C.muted, fontSize: TYPE.caption, marginTop: -SP.sm, marginBottom: SP.lg }}>
             {existing ? `Group ID: ${existing.id}` : `Group ID: ${groupId || '—'} (set once, can’t be changed later)`}

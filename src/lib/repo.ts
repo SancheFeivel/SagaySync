@@ -7,6 +7,7 @@ import {
 } from "firebase/auth";
 import {
   addDoc,
+  Bytes,
   collection,
   deleteDoc,
   deleteField,
@@ -24,7 +25,7 @@ import {
   type DocumentReference,
 } from "firebase/firestore";
 import { auth, createAccount, db } from "../firebase";
-import type { Admin, Announcement, Data, EventItem, Officer, OfficerRecord, Org } from "./types";
+import type { Admin, Announcement, Data, EventItem, GroupImageKind, Officer, OfficerRecord, Org } from "./types";
 
 /** Who is signed in. At most one is set; an admin is never also treated as an officer. */
 export type Session = { admin: Admin | null; officer: Officer | null };
@@ -277,6 +278,12 @@ export const repo = {
   },
   deleteAnnouncement: (id: string) => guard(() => deleteDoc(doc(db, "announcements", id))),
 
+  /**
+   * Flags a scheduled post as announced to followers. Called BEFORE the push is sent, so if
+   * this write is refused (e.g. old rules still deployed) nobody gets buzzed again on every load.
+   */
+  markNotified: (id: string) => guard(() => updateDoc(doc(db, "announcements", id), { notified: true })),
+
   async saveEvent(e: EventItem) {
     await guard(() => setDoc(doc(db, "events", e.id), clean(e)));
   },
@@ -292,10 +299,12 @@ export const repo = {
     await guard(async () => {
       const b = writeBatch(db);
       // Only the known fields: the rules reject anything else.
+      // merge: keeps the picture and banner stamps (pfpV, bannerV), which officers may have
+      // changed since this form was opened.
       b.set(doc(db, "orgs", o.id), {
         name: o.name, fullName: o.fullName, description: o.description,
         adviser: o.adviser, president: o.president, office: o.office, facebook: o.facebook,
-      });
+      }, { merge: true });
       b.set(doc(db, "meta", "groups"), { ids: [...new Set([...existingIds, o.id])] });
       await b.commit();
     });
@@ -327,7 +336,7 @@ export const repo = {
         ),
       );
       const refs: DocumentReference[] = snaps.flatMap((s) => s.docs.map((d) => d.ref));
-      const LIMIT = 498; // room for the group doc and meta/groups in the last batch
+      const LIMIT = 496; // room for the group doc, its two images and meta/groups in the last batch
       while (refs.length > LIMIT) {
         const b = writeBatch(db);
         refs.splice(0, LIMIT).forEach((r) => b.delete(r));
@@ -335,8 +344,47 @@ export const repo = {
       }
       const b = writeBatch(db);
       refs.forEach((r) => b.delete(r));
+      b.delete(doc(db, "orgs", orgId, "images", "pfp"));
+      b.delete(doc(db, "orgs", orgId, "images", "banner"));
       b.delete(doc(db, "orgs", orgId));
       b.set(doc(db, "meta", "groups"), { ids: remainingIds.filter((id) => id !== orgId) });
+      await b.commit();
+    });
+  },
+
+  /* ---------- Group picture and banner (the group's officers, or an admin) ---------- */
+
+  /** The image as base64 (PNG or JPEG), or null if the group has none. */
+  async groupImage(orgId: string, kind: GroupImageKind): Promise<string | null> {
+    return guard(async () => {
+      const snap = await getDoc(doc(db, "orgs", orgId, "images", kind));
+      const image = snap.exists() ? snap.get("image") : null;
+      return image instanceof Bytes ? image.toBase64() : null;
+    });
+  },
+
+  /**
+   * Saves a new picture or banner (base64 PNG or JPEG, already shrunk) and stamps the group with its
+   * version in the same batch, so phones see the stamp only once the image is there.
+   * Returns the new version stamp.
+   */
+  async setGroupImage(orgId: string, kind: GroupImageKind, base64: string): Promise<number> {
+    const v = Date.now();
+    await guard(async () => {
+      const b = writeBatch(db);
+      b.set(doc(db, "orgs", orgId, "images", kind), { image: Bytes.fromBase64String(base64), v });
+      b.update(doc(db, "orgs", orgId), { [kind === "pfp" ? "pfpV" : "bannerV"]: v });
+      await b.commit();
+    });
+    return v;
+  },
+
+  /** Removes the picture or banner. The group goes back to its letters or plain header. */
+  async removeGroupImage(orgId: string, kind: GroupImageKind) {
+    await guard(async () => {
+      const b = writeBatch(db);
+      b.delete(doc(db, "orgs", orgId, "images", kind));
+      b.update(doc(db, "orgs", orgId), { [kind === "pfp" ? "pfpV" : "bannerV"]: deleteField() });
       await b.commit();
     });
   },

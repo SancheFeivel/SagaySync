@@ -1,20 +1,25 @@
-import React, { ReactNode, useEffect, useRef, useState } from 'react';
+import React, { ReactNode, useEffect, useState } from 'react';
 import {
-  AccessibilityInfo, Animated, Pressable, StyleProp, StyleSheet, Switch, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle,
+  AccessibilityInfo, Animated, Pressable, StyleProp, StyleSheet, Switch, TextInput, TextInputProps, TextStyle, View, ViewStyle,
 } from 'react-native';
+import { Text } from './Text';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { C, CARD, CONTENT_MAX, EYEBROW, FIELD, ICON, LABEL, MIN_TAP, PAD, PRESSED, R, SERIF, SP, TYPE } from './theme';
+import { C, CARD, CONTENT_MAX, EYEBROW, FIELD, ICON, LABEL, MIN_TAP, PAD, PRESSED, R, SANS, SERIF, SP, TYPE } from './theme';
 import { Org } from './types';
 import { useStore } from './store';
 import { fmtStamp } from './date';
+import { useGroupImage } from './groupImages';
+import { useOrgTone, type Tone } from './orgTone';
+import { mix } from './color';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
 /** Items fade in one after another. Skipped when the phone has reduced motion on. */
 export function FadeIn({ index = 0, children }: { index?: number; children: ReactNode }) {
-  const v = useRef(new Animated.Value(0)).current;
+  const [v] = useState(() => new Animated.Value(0));
   useEffect(() => {
     let alive = true;
     AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
@@ -52,7 +57,8 @@ export function Button({ title, onPress, variant = 'primary', disabled, icon, st
       style={({ pressed }) => [s.btn, { backgroundColor: bg, borderColor: variant === 'ghost' ? C.border : bg, opacity: disabled ? 0.4 : 1 }, style, pressed && PRESSED]}
     >
       {icon ? <Ionicons name={icon} size={ICON.md} color={fg} /> : null}
-      <Text style={[s.btnT, { color: fg }]}>{title}</Text>
+      {/* One line, shrinking a little if it must: with large phone text a label like "Announcement" would otherwise break mid-word. */}
+      <Text style={[s.btnT, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>
     </Pressable>
   );
 }
@@ -79,7 +85,7 @@ export function Pill({ label, active, onPress }: { label: string; active: boolea
 const TONES = {
   navy: { bg: C.navy, fg: '#fff' },
   yellow: { bg: C.yellow, fg: C.navy },
-  red: { bg: C.dangerSoft, fg: C.danger },
+  red: { bg: C.dangerSoft, fg: C.dangerText },
   gray: { bg: C.soft, fg: C.grayText },
   green: { bg: C.okSoft, fg: C.okText },
 };
@@ -95,16 +101,32 @@ export const monogram = (name: string) => {
   const w = name.trim().split(/\s+/);
   return (w.length > 1 ? w[0][0] + w[1][0] : name.slice(0, 2)).toUpperCase();
 };
-// Soft badge with navy initials. `inverted` goes white, for use on a soft background.
+/** The group's hue at mid strength: darker than its hairline, lighter than its ink. Shows on white and on navy. */
+export const ring = (t: Tone) => mix('#ffffff', t.ink, 0.5);
+
+// The group's picture when it has one; otherwise a soft badge with initials, both in the group's color.
+// Always a circle: groups mostly reuse their Facebook page picture, which is made for a circle, so a
+// square would show its white corners. `inverted` makes the badge white, for use on a soft background.
+// A picture and an initials badge get the same edge (a thin ring in the group's color), so a group with
+// a photo and a group without one look like the same kind of thing side by side.
 export function Monogram({ org, size = 44, inverted }: { org: Org; size?: number; inverted?: boolean }) {
+  const pic = useGroupImage(org, 'pfp');
+  const tone = useOrgTone(org);
+  const shape = {
+    width: size, height: size, borderRadius: size / 2,
+    borderWidth: size >= 56 ? 2 : size >= 32 ? 1.5 : 1, borderColor: ring(tone),
+  };
+  if (pic) {
+    return (
+      <Image
+        source={{ uri: pic }} contentFit="cover" transition={150} accessible={false}
+        style={[shape, { backgroundColor: inverted ? '#fff' : C.soft }]}
+      />
+    );
+  }
   return (
-    <View
-      style={{
-        width: size, height: size, borderRadius: size * 0.3, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: inverted ? '#fff' : C.soft,
-      }}
-    >
-      <Text style={{ color: C.navy, fontWeight: '700', fontSize: size * 0.34 }}>{monogram(org.name)}</Text>
+    <View style={[shape, { alignItems: 'center', justifyContent: 'center', backgroundColor: inverted ? '#fff' : tone.soft }]}>
+      <Text style={{ color: tone.ink, fontWeight: '700', fontSize: size * 0.34 }}>{monogram(org.name)}</Text>
     </View>
   );
 }
@@ -120,11 +142,15 @@ export function Empty({ text, icon, actionLabel, onAction }: { text: string; ico
   );
 }
 
-export function Segmented<T extends string>({ options, value, onChange }: { options: readonly T[]; value: T; onChange: (v: T) => void }) {
+/**
+ * Row of options with the chosen one filled navy. `plain` drops the soft track, for when the control
+ * already sits in a white card (the group page tabs); the items then round to the card's corners.
+ */
+export function Segmented<T extends string>({ options, value, onChange, plain }: { options: readonly T[]; value: T; onChange: (v: T) => void; plain?: boolean }) {
   return (
-    <View style={s.seg}>
+    <View style={plain ? s.segPlain : s.seg}>
       {options.map((o) => (
-        <Pressable key={o} accessibilityRole="button" accessibilityState={{ selected: o === value }} onPress={() => onChange(o)} style={({ pressed }) => [s.segItem, o === value && { backgroundColor: C.navy }, pressed && PRESSED]}>
+        <Pressable key={o} accessibilityRole="button" accessibilityState={{ selected: o === value }} onPress={() => onChange(o)} style={({ pressed }) => [s.segItem, plain && s.segItemPlain, o === value && { backgroundColor: C.navy }, pressed && PRESSED]}>
           <Text style={[s.segT, o === value && { color: '#fff' }]}>{o}</Text>
         </Pressable>
       ))}
@@ -154,10 +180,14 @@ export function Input({ label, error, multiline, right, ...rest }: TextInputProp
   );
 }
 
-export function TopBar({ title, right, icon = 'chevron-back' }: { title?: string; right?: ReactNode; icon?: IconName }) {
+/** Pass `onBack` when the bar isn't on its own screen (e.g. inside a Modal); otherwise it goes back a screen. */
+export function TopBar({ title, right, icon = 'chevron-back', onBack }: { title?: string; right?: ReactNode; icon?: IconName; onBack?: () => void }) {
   return (
     <View style={s.topBar}>
-      <IconButton name={icon} label={icon === 'close' ? 'Close' : 'Back'} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      <IconButton
+        name={icon} label={icon === 'close' ? 'Close' : 'Back'}
+        onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
+      />
       <Text style={s.topTitle} numberOfLines={1}>{title}</Text>
       <View style={{ minWidth: MIN_TAP }}>{right}</View>
     </View>
@@ -165,7 +195,7 @@ export function TopBar({ title, right, icon = 'chevron-back' }: { title?: string
 }
 
 export function Skeleton({ h = 16, w = '100%', r = 8, style }: { h?: number; w?: number | `${number}%`; r?: number; style?: StyleProp<ViewStyle> }) {
-  const v = useRef(new Animated.Value(0.5)).current;
+  const [v] = useState(() => new Animated.Value(0.5));
   useEffect(() => {
     const l = Animated.loop(Animated.sequence([
       Animated.timing(v, { toValue: 1, duration: 700, useNativeDriver: true }),
@@ -272,9 +302,9 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   return <View style={[s.card, style]}>{children}</View>;
 }
 
-export function LinkButton({ title, onPress }: { title: string; onPress: () => void }) {
+export function LinkButton({ title, onPress, style }: { title: string; onPress: () => void; style?: StyleProp<ViewStyle> }) {
   return (
-    <Pressable accessibilityRole="link" onPress={onPress} style={({ pressed }) => [{ minHeight: MIN_TAP, justifyContent: 'center', paddingHorizontal: 4 }, pressed && PRESSED]}>
+    <Pressable accessibilityRole="link" onPress={onPress} style={({ pressed }) => [{ minHeight: MIN_TAP, justifyContent: 'center', paddingHorizontal: SP.xs }, style, pressed && PRESSED]}>
       <Text style={{ color: C.navy2, fontWeight: '700' }}>{title}</Text>
     </Pressable>
   );
@@ -283,7 +313,7 @@ export function LinkButton({ title, onPress }: { title: string; onPress: () => v
 /** The app's one switch: white thumb, navy track. */
 export function AppSwitch({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ false: C.border, true: C.navy }} thumbColor="#fff" />
+    <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ false: C.fieldBorder, true: C.navy }} thumbColor="#fff" />
   );
 }
 
@@ -302,7 +332,7 @@ export function SwitchRow({ label, sub, value, onChange }: { label: string; sub?
 
 const s = StyleSheet.create({
   btn: { minHeight: 48, borderRadius: R.md, borderWidth: 1, paddingHorizontal: SP.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SP.sm },
-  btnT: { fontWeight: '700', fontSize: TYPE.body },
+  btnT: { fontWeight: '700', fontSize: TYPE.body, flexShrink: 1 },
   iconBtn: { width: MIN_TAP, height: MIN_TAP, alignItems: 'center', justifyContent: 'center' },
   pill: { height: 40, paddingHorizontal: SP.lg, borderRadius: R.pill, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', justifyContent: 'center', marginRight: SP.sm },
   pillT: { color: C.text, fontWeight: '600' },
@@ -312,11 +342,14 @@ const s = StyleSheet.create({
   emptyBox: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.divider, backgroundColor: 'rgba(255,255,255,0.6)', borderRadius: R.lg, paddingVertical: SP.xxxl, paddingHorizontal: SP.lg, marginVertical: SP.sm },
   seg: { flexDirection: 'row', backgroundColor: C.soft, borderRadius: R.md, padding: SP.xs },
   segItem: { flex: 1, minHeight: MIN_TAP, borderRadius: R.md - SP.xs, alignItems: 'center', justifyContent: 'center' },
+  segPlain: { flexDirection: 'row' },
+  // Inside a card (radius R.lg) with SP.xs padding: nested radius = parent radius minus padding.
+  segItemPlain: { borderRadius: R.lg - SP.xs },
   segT: { fontWeight: '700', color: C.text },
   label: LABEL,
-  input: { ...FIELD, paddingHorizontal: 14, paddingVertical: SP.md, fontSize: TYPE.body, color: C.text },
+  input: { ...FIELD, paddingHorizontal: 14, paddingVertical: SP.md, fontSize: TYPE.body, color: C.text, fontFamily: SANS },
   field: { ...FIELD, flexDirection: 'row', alignItems: 'center' },
-  fieldInput: { flex: 1, paddingHorizontal: 14, paddingVertical: SP.md, fontSize: TYPE.body, color: C.text },
+  fieldInput: { flex: 1, paddingHorizontal: 14, paddingVertical: SP.md, fontSize: TYPE.body, color: C.text, fontFamily: SANS },
   err: { color: C.danger, marginTop: SP.sm },
   topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, minHeight: 56 },
   topTitle: { flex: 1, fontSize: TYPE.title, fontWeight: '700', color: C.text, textAlign: 'center', fontFamily: SERIF },

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView } from 'react-native';
+import { Text } from '../../lib/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { C, FIELD, MIN_TAP, PAD, PRESSED, SP, TYPE } from '../../lib/theme';

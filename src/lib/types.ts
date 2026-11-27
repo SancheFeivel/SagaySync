@@ -7,7 +7,15 @@ export type Org = {
   president: string;
   office: string;
   facebook: string;
+  /**
+   * Version stamps (ms) of the group's picture and banner. Absent = none set. The images live in
+   * orgs/{id}/images/{pfp|banner}; a phone downloads one again only when its stamp changes.
+   */
+  pfpV?: number;
+  bannerV?: number;
 };
+/** pfp = square group picture, banner = 3:1 header image on the group's page. */
+export type GroupImageKind = 'pfp' | 'banner';
 export type Category = 'Announcement' | 'Reminder' | 'Deadline';
 export type PostStatus = 'published' | 'scheduled' | 'draft';
 export type Announcement = {
@@ -21,6 +29,7 @@ export type Announcement = {
   status: PostStatus;
   createdAt: string; // ISO
   publishAt?: string; // ISO, only for scheduled
+  notified?: boolean; // scheduled posts: followers were pushed once it went live
 };
 export type EventTag = 'none' | 'cancelled' | 'postponed';
 export type Audience = 'All students' | 'Members';

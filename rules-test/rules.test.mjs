@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, collection, query, where, orderBy,
-  serverTimestamp, Timestamp, writeBatch,
+  serverTimestamp, Timestamp, writeBatch, Bytes,
 } from 'firebase/firestore';
 
 const RULES = fileURLToPath(new URL('../firestore.rules', import.meta.url));
@@ -267,3 +267,79 @@ test('REJECT switched-off officer turning themself back on', () =>
 // Push
 test('admin reads device tokens to notify followers', () =>
   assertSucceeds(getDocs(query(collection(admin(), 'devices'), where('follows', 'array-contains', 'sslg')))));
+
+/* ---------- Group picture and banner ---------- */
+
+const img = (n = 2000) => Bytes.fromUint8Array(new Uint8Array(n).fill(7));
+/** The app's upload: image doc and the group's version stamp in one batch (repo.setGroupImage). */
+const setImage = (db, orgId, kind, n) => {
+  const b = writeBatch(db);
+  const v = Date.now();
+  b.set(doc(db, `orgs/${orgId}/images/${kind}`), { image: img(n), v });
+  b.update(doc(db, `orgs/${orgId}`), { [kind === 'pfp' ? 'pfpV' : 'bannerV']: v });
+  return b.commit();
+};
+/** The app's removal (repo.removeGroupImage). */
+const removeImage = (db, orgId, kind) => {
+  const b = writeBatch(db);
+  b.delete(doc(db, `orgs/${orgId}/images/${kind}`));
+  b.update(doc(db, `orgs/${orgId}`), { [kind === 'pfp' ? 'pfpV' : 'bannerV']: deleteField() });
+  return b.commit();
+};
+const withImages = () => env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  await setDoc(doc(db, 'orgs/sslg'), org({ pfpV: 1, bannerV: 1 }));
+  await setDoc(doc(db, 'orgs/sslg/images/pfp'), { image: img(), v: 1 });
+  await setDoc(doc(db, 'orgs/sslg/images/banner'), { image: img(), v: 1 });
+});
+
+test('officer sets own group\'s picture (app flow)', () => assertSucceeds(setImage(sslg(), 'sslg', 'pfp')));
+test('officer sets own group\'s banner (app flow)', () => assertSucceeds(setImage(sslg(), 'sslg', 'banner', 300_000)));
+test('admin sets any group\'s picture (app flow)', () => assertSucceeds(setImage(admin(), 'spc', 'pfp')));
+test('guest reads a group picture', async () => {
+  await withImages();
+  await assertSucceeds(getDoc(doc(guest(), 'orgs/sslg/images/pfp')));
+});
+test('guest still lists groups (version stamps are allowed fields)', async () => {
+  await withImages();
+  await assertSucceeds(getDocs(collection(guest(), 'orgs')));
+});
+test('officer removes own group\'s banner (app flow)', async () => {
+  await withImages();
+  await assertSucceeds(removeImage(sslg(), 'sslg', 'banner'));
+});
+test('admin edits group text and keeps the picture (merge, app flow)', async () => {
+  await withImages();
+  await assertSucceeds(setDoc(doc(admin(), 'orgs/sslg'), org({ president: 'New' }), { merge: true }));
+});
+test('admin removes a group with its picture and banner (app flow)', async () => {
+  await withImages();
+  const db = admin();
+  const b = writeBatch(db);
+  b.delete(doc(db, 'orgs/sslg/images/pfp'));
+  b.delete(doc(db, 'orgs/sslg/images/banner'));
+  b.delete(doc(db, 'orgs/sslg'));
+  await assertSucceeds(b.commit());
+});
+test('REJECT officer setting another group\'s picture', () => assertFails(setImage(spc(), 'sslg', 'pfp')));
+test('REJECT guest setting a picture', () => assertFails(setDoc(doc(guest(), 'orgs/sslg/images/pfp'), { image: img(), v: 1 })));
+test('REJECT switched-off officer setting a picture', () => assertFails(setImage(offOff(), 'sslg', 'pfp')));
+test('REJECT officer removing another group\'s banner', async () => {
+  await withImages();
+  await assertFails(deleteDoc(doc(spc(), 'orgs/sslg/images/banner')));
+});
+test('REJECT officer changing group text along with the picture stamp', () =>
+  assertFails(updateDoc(doc(sslg(), 'orgs/sslg'), { pfpV: 5, name: 'Hacked' })));
+test('REJECT picture stamp that is not a whole number', () =>
+  assertFails(updateDoc(doc(sslg(), 'orgs/sslg'), { pfpV: 'v2' })));
+test('REJECT picture over 150 KB', () => assertFails(setDoc(doc(sslg(), 'orgs/sslg/images/pfp'), { image: img(150_001), v: 1 })));
+test('REJECT banner over 400 KB', () => assertFails(setDoc(doc(sslg(), 'orgs/sslg/images/banner'), { image: img(400_001), v: 1 })));
+test('REJECT image sent as text instead of bytes', () =>
+  assertFails(setDoc(doc(sslg(), 'orgs/sslg/images/pfp'), { image: 'data:image/png;base64,AAAA', v: 1 })));
+test('REJECT empty image', () => assertFails(setDoc(doc(sslg(), 'orgs/sslg/images/pfp'), { image: img(0), v: 1 })));
+test('REJECT image doc with an extra field', () =>
+  assertFails(setDoc(doc(sslg(), 'orgs/sslg/images/pfp'), { image: img(), v: 1, caption: 'hi' })));
+test('REJECT image kind other than pfp or banner', () =>
+  assertFails(setDoc(doc(sslg(), 'orgs/sslg/images/gallery'), { image: img(), v: 1 })));
+test('REJECT image for a group that does not exist', () =>
+  assertFails(setDoc(doc(admin(), 'orgs/ghost/images/pfp'), { image: img(), v: 1 })));

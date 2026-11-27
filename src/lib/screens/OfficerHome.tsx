@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../Text';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { C, CARD, ICON, MIN_TAP, PRESSED, R, SERIF, SP, TYPE } from '../theme';
+import { C, CARD, ICON, PAD, PRESSED, R, SECTION, SERIF, SP, TYPE } from '../theme';
 import { isLive, useStore } from '../store';
-import { Eyebrow, Empty, FadeIn, Gate, Pill, Screen, Tag } from '../ui';
+import { Eyebrow, Empty, FadeIn, Gate, Monogram, Pill, Screen, Tag } from '../ui';
+import { EventTagView, ManageRow } from '../cards';
+import { orgSurface, useOrgTone } from '../orgTone';
 import { MenuSheet, MenuItem } from '../MenuSheet';
 import { openAnnouncement, openEvent } from '../nav';
 import { Announcement, EventItem } from '../types';
 import { fmtShort, fmtStamp, fmtTime } from '../date';
-import { ScrollView } from 'react-native';
-import { AppHeader, HeaderIconButton } from '../AppHeader';
+import { AppHeader } from '../AppHeader';
 
 type Item = { kind: 'announcement'; a: Announcement; at: string } | { kind: 'event'; e: EventItem; at: string };
 type St = 'Published' | 'Scheduled' | 'Draft';
@@ -30,6 +32,7 @@ export default function OfficerHome() {
   const [menu, setMenu] = useState<Item | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const org = orgById(officer!.orgId);
+  const tone = useOrgTone(org);
 
   // officers only see their own group's posts here
   const items: Item[] = [
@@ -67,8 +70,48 @@ export default function OfficerHome() {
 
   const header = (
     <View>
+      {/* The group's look is theirs to manage, so it sits above their posts. */}
+      <Pressable
+        accessibilityRole="button" accessibilityLabel={`${org.name} picture and banner`}
+        onPress={() => router.push({ pathname: '/group-look', params: { id: org.id } })}
+        style={({ pressed }) => [s.look, orgSurface(tone), pressed && PRESSED]}
+      >
+        <Monogram org={org} size={44} />
+        <View style={{ flex: 1 }}>
+          <Text style={s.lookT}>Picture and banner</Text>
+          <Text style={s.sub}>How {org.name} looks to students</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={ICON.md} color={C.muted} />
+      </Pressable>
+      {/* The obvious way in for an officer seeing the app for the first time; the yellow + does the same. */}
+      <View style={[s.share, orgSurface(tone)]}>
+        <View style={{ gap: SP.xs }}>
+          <Text style={s.shareT}>What are you sharing?</Text>
+          <Text style={s.sub} numberOfLines={1}>Posts go out as {org.name}</Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: SP.md }}>
+          {([
+            { label: 'Announcement', hint: 'News and reminders', icon: 'megaphone-outline', to: '/new-announcement' },
+            { label: 'Event', hint: 'Date, time and place', icon: 'calendar-outline', to: '/new-event' },
+          ] as const).map((o) => (
+            <Pressable
+              key={o.label} accessibilityRole="button" accessibilityLabel={`New ${o.label.toLowerCase()}. ${o.hint}`}
+              onPress={() => router.push(o.to)}
+              style={({ pressed }) => [s.tile, { backgroundColor: tone.soft, borderColor: tone.line }, pressed && PRESSED]}
+            >
+              <View style={[s.tileIcon, { backgroundColor: C.card }]}>
+                <Ionicons name={o.icon} size={ICON.md} color={tone.ink} />
+              </View>
+              <View style={{ gap: 2 }}>
+                <Text style={[s.tileT, { color: tone.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{o.label}</Text>
+                <Text style={s.sub} numberOfLines={2}>{o.hint}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      </View>
       <Eyebrow>Your posts</Eyebrow>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 10, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: SP.md, marginHorizontal: -PAD }} contentContainerStyle={{ paddingHorizontal: PAD }}>
         {FILTERS.map((f) => <Pill key={f} label={f} active={f === filter} onPress={() => setFilter(f)} />)}
       </ScrollView>
     </View>
@@ -77,7 +120,12 @@ export default function OfficerHome() {
   return (
     <Screen edges={[]}>
       <AppHeader
-        right={<View style={s.chip}><Ionicons name="person-circle-outline" size={ICON.sm} color={C.navy} /><Text style={s.chipT}>{org.name}</Text></View>}
+        right={
+          <View style={[s.chip, { backgroundColor: tone.soft, borderColor: tone.line }]}>
+            <Ionicons name="person-circle-outline" size={ICON.sm} color={tone.ink} />
+            <Text style={[s.chipT, { color: tone.ink }]} numberOfLines={1}>{org.name}</Text>
+          </View>
+        }
       />
       <Gate>
         <FlatList
@@ -97,22 +145,16 @@ export default function OfficerHome() {
             const sub = item.kind === 'event' ? `${fmtShort(item.e.date)} · ${fmtTime(item.e.start)}` : note;
             return (
               <FadeIn index={index}>
-                <Pressable
-                  accessibilityRole="button" accessibilityLabel={`${title}, ${st}`} style={({ pressed }) => [s.post, pressed && PRESSED]}
+                <ManageRow
+                  org={org} kind={item.kind} title={title} meta={sub}
+                  label={`${title}, ${st}${item.kind === 'event' && item.e.tag !== 'none' ? `, ${item.e.tag}` : ''}`}
+                  tags={<>
+                    <Tag label={st.toUpperCase()} tone={st === 'Published' ? 'green' : st === 'Scheduled' ? 'yellow' : 'gray'} />
+                    {item.kind === 'event' ? <EventTagView e={item.e} /> : null}
+                  </>}
                   onPress={() => (item.kind === 'announcement' ? openAnnouncement(item.a.id) : openEvent(item.e.id))}
-                >
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <View style={{ flexDirection: 'row', gap: SP.sm, alignItems: 'center' }}>
-                      <Ionicons name={item.kind === 'announcement' ? 'megaphone-outline' : 'calendar-outline'} size={ICON.md} color={C.navy2} />
-                      <Tag label={st.toUpperCase()} tone={st === 'Published' ? 'green' : st === 'Scheduled' ? 'yellow' : 'gray'} />
-                    </View>
-                    <Text style={s.title}>{title}</Text>
-                    {sub ? <Text style={s.sub}>{sub}</Text> : null}
-                  </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Post options" hitSlop={4} onPress={() => setMenu(item)} style={({ pressed }) => [s.more, pressed && PRESSED]}>
-                    <Ionicons name="ellipsis-horizontal" size={ICON.lg} color={C.muted} />
-                  </Pressable>
-                </Pressable>
+                  onMore={() => setMenu(item)}
+                />
               </FadeIn>
             );
           }}
@@ -125,9 +167,13 @@ export default function OfficerHome() {
 
 const s = StyleSheet.create({
   chip: { flexDirection: 'row', gap: SP.sm, alignItems: 'center', backgroundColor: C.soft, borderWidth: 1, borderColor: C.border, paddingHorizontal: SP.md, minHeight: 40, borderRadius: R.pill },
-  chipT: { fontWeight: '600', color: C.navy },
-  post: { ...CARD, padding: SP.lg, marginBottom: SP.md, flexDirection: 'row', alignItems: 'center' },
-  title: { fontSize: TYPE.title, fontWeight: '700', color: C.text, fontFamily: SERIF },
+  chipT: { fontWeight: '600', color: C.navy, flexShrink: 1 },
   sub: { color: C.muted, fontSize: TYPE.caption },
-  more: { width: MIN_TAP, height: MIN_TAP, alignItems: 'center', justifyContent: 'center' },
+  look: { ...CARD, padding: SP.lg, marginBottom: SP.xl, flexDirection: 'row', alignItems: 'center', gap: SP.md },
+  lookT: { fontWeight: '700', color: C.text },
+  share: { ...CARD, padding: SP.lg, marginBottom: SECTION, gap: SP.md },
+  shareT: { fontSize: TYPE.title, fontWeight: '700', color: C.navy, fontFamily: SERIF },
+  tile: { flex: 1, minHeight: 112, padding: SP.md, borderRadius: R.md, borderWidth: 1, gap: SP.md, justifyContent: 'space-between' },
+  tileIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  tileT: { fontSize: TYPE.body, fontWeight: '700' },
 });

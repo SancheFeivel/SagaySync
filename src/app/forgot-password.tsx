@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView } from 'react-native';
+import { Text } from '../lib/Text';
 import { C, PAD } from '../lib/theme';
 import { repo } from '../lib/repo';
 import { Button, Input, Screen, TopBar } from '../lib/ui';

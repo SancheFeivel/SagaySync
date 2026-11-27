@@ -4,7 +4,7 @@ import { useNavigation } from 'expo-router';
 
 /**
  * Asks "Save draft or discard?" when the user leaves a form with unsaved text.
- * Set `allow.current = true` right before you navigate away on purpose.
+ * Set `allowRef.current = true` (the returned ref) right before you navigate away on purpose.
  * Pass canDraft=false when editing an already-published item (a draft would unpublish it).
  */
 export function useUnsavedGuard(dirty: boolean, saveDraft: () => Promise<boolean>, canDraft = true) {

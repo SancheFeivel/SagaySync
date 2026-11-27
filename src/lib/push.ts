@@ -48,6 +48,7 @@ export async function registerForPush(): Promise<string | null> {
       // Android 13+ requires a channel to exist before a token can be requested.
       await Notifications.setNotificationChannelAsync(CHANNEL, {
         name: 'Announcements',
+        // eslint-disable-next-line import/namespace -- exported by expo-notifications; the lint plugin can't see it
         importance: Notifications.AndroidImportance.DEFAULT,
       });
     }

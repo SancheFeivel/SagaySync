@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../lib/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { C, CARD, ICON, MIN_TAP, PAD, PRESSED_ROW, SP, TYPE } from '../../lib/theme';
@@ -13,7 +14,7 @@ function Row({ icon, label, onPress, right, sub }: { icon: Icon; label: string; 
       <Ionicons name={icon} size={ICON.lg} color={C.navy} />
       <View style={{ flex: 1 }}>
         <Text style={s.label}>{label}</Text>
-        {sub ? <Text style={s.sub}>{sub}</Text> : null}
+        {sub ? <Text style={s.sub} numberOfLines={1} ellipsizeMode="middle">{sub}</Text> : null}
       </View>
       {right ?? (onPress ? <Ionicons name="chevron-forward" size={ICON.md} color={C.muted} /> : null)}
     </Pressable>
@@ -43,7 +44,7 @@ export default function MoreTab() {
         ) : null}
         <View style={[s.group, { marginTop: 16 }]}>
           {admin ? (
-            <Row icon="log-out-outline" label="Log out" sub={`Signed in as admin · ${admin.email}`} onPress={signOut} />
+            <Row icon="log-out-outline" label="Log out" sub={`Admin · ${admin.email}`} onPress={signOut} />
           ) : officer ? (
             <Row icon="log-out-outline" label="Log out" sub={`Signed in as ${orgById(officer.orgId).name} officer`} onPress={signOut} />
           ) : (
@@ -57,7 +58,7 @@ export default function MoreTab() {
 
 const s = StyleSheet.create({
   group: { ...CARD, overflow: 'hidden' },
-  row: { minHeight: MIN_TAP + 12, flexDirection: 'row', alignItems: 'center', gap: SP.lg, paddingHorizontal: SP.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+  row: { minHeight: MIN_TAP + 12, flexDirection: 'row', alignItems: 'center', gap: SP.lg, paddingHorizontal: SP.lg, paddingVertical: SP.md, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border },
   label: { fontSize: TYPE.body, fontWeight: '600', color: C.text },
   sub: { color: C.muted, fontSize: TYPE.caption, marginTop: 1 },
 });
